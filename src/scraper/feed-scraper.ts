@@ -78,9 +78,9 @@ export class FeedScraper {
           const tweet = await Promise.race([
             this.extractTweetData(tweetElements[i]),
             new Promise<null>((resolve) => setTimeout(() => {
-              logger.warn(`Tweet ${i + 1} extraction timed out after 10s`);
+              logger.warn(`Tweet ${i + 1} extraction timed out after 3s`);
               resolve(null);
-            }, 10000))
+            }, 3000))
           ]);
 
           if (tweet) {
@@ -103,49 +103,38 @@ export class FeedScraper {
 
   private async extractTweetData(element: any): Promise<Tweet | null> {
     try {
-      logger.debug('Extracting tweet ID...');
-      // Extract tweet ID from the time element's parent link
-      const timeLink = await element.locator('time').locator('..').getAttribute('href', { timeout: 3000 });
+      // Critical field: Extract tweet ID from the time element's parent link
+      // Use short timeout and fail fast if not found
+      const timeLink = await element.locator('time').locator('..').getAttribute('href', { timeout: 1000 }).catch(() => null);
       if (!timeLink) {
-        logger.debug('No time link found');
+        logger.debug('No time link found, skipping tweet');
         return null;
       }
 
       const tweetId = timeLink.split('/').pop() || '';
+      const authorHandle = timeLink.split('/')[1] || 'unknown';
+
       if (!tweetId) {
-        logger.debug('No tweet ID found');
+        logger.debug('No tweet ID found, skipping tweet');
         return null;
       }
-      logger.debug(`Tweet ID: ${tweetId}`);
 
-      // Extract author handle
-      const authorHandle = timeLink.split('/')[1];
-      logger.debug(`Author handle: ${authorHandle}`);
+      // Critical field: Extract tweet content (required)
+      const content = await element.locator('[data-testid="tweetText"]').textContent({ timeout: 1000 }).catch(() => null);
+      if (!content) {
+        logger.debug(`Tweet ${tweetId} has no content, skipping`);
+        return null;
+      }
 
-      // Extract author name
-      logger.debug('Extracting author name...');
-      const authorName =
-        (await element.locator('[data-testid="User-Name"] span').first().textContent({ timeout: 3000 })) || '';
+      // Optional fields: Extract with short timeouts and defaults
+      const authorName = await element.locator('[data-testid="User-Name"] span').first().textContent({ timeout: 500 }).catch(() => authorHandle);
+      const datetime = await element.locator('time').getAttribute('datetime', { timeout: 500 }).catch(() => null);
+      const timestamp = datetime ? new Date(datetime) : new Date();
 
-      // Extract tweet content
-      logger.debug('Extracting tweet content...');
-      const contentElement = element.locator('[data-testid="tweetText"]');
-      const content = (await contentElement.textContent({ timeout: 3000 })) || '';
-      logger.debug(`Content length: ${content.length}`);
-
-      // Extract engagement metrics
-      logger.debug('Extracting metrics...');
+      // Optional metrics: Extract quickly, default to 0 if missing
       const replyCount = await this.extractMetric(element, 'reply');
       const retweetCount = await this.extractMetric(element, 'retweet');
       const likeCount = await this.extractMetric(element, 'like');
-      logger.debug(`Metrics: ${replyCount} replies, ${retweetCount} retweets, ${likeCount} likes`);
-
-      // Extract timestamp
-      logger.debug('Extracting timestamp...');
-      const timeElement = element.locator('time');
-      const datetime = await timeElement.getAttribute('datetime', { timeout: 3000 });
-      const timestamp = datetime ? new Date(datetime) : new Date();
-      logger.debug(`Timestamp: ${timestamp.toISOString()}`);
 
       const tweet: Tweet = {
         id: tweetId,
@@ -159,6 +148,7 @@ export class FeedScraper {
         url: `https://x.com${timeLink}`,
       };
 
+      logger.debug(`Extracted tweet ${tweetId}: ${content.substring(0, 50)}...`);
       return tweet;
     } catch (error) {
       logger.debug('Failed to extract tweet data', error);
@@ -170,7 +160,8 @@ export class FeedScraper {
     try {
       const testId = `${type}`;
       const metricElement = element.locator(`[data-testid="${testId}"]`);
-      const text = (await metricElement.textContent({ timeout: 2000 })) || '0';
+      // Reduce timeout to 500ms - if the metric isn't visible quickly, it's probably 0
+      const text = await metricElement.textContent({ timeout: 500 }).catch(() => '0');
 
       // Extract number from text (e.g., "1.2K" -> 1200)
       const match = text.match(/[\d.]+[KMB]?/);

@@ -1,7 +1,8 @@
-import { LLMClient } from '../browser/llm-client.js';
+import { LLMClient, FeedbackData } from '../browser/llm-client.js';
 import { Tweet, UserStyle } from '../utils/types.js';
 import { logger } from '../utils/logger.js';
 import { getSuggestionQueue } from '../queue/suggestion-queue.js';
+import { SuggestionModel } from '../database/models.js';
 
 export class SuggestionGenerator {
   constructor(
@@ -13,11 +14,15 @@ export class SuggestionGenerator {
     try {
       logger.info(`Generating suggestion for tweet ${tweet.id} from @${tweet.authorHandle}`);
 
-      // Generate reply using configured LLM
+      // Get feedback data to improve suggestions
+      const feedback = SuggestionModel.getFeedbackData();
+
+      // Generate reply using configured LLM with feedback
       const suggestedReply = await this.llmClient.generateReply(
         tweet.content,
         tweet.authorHandle,
-        this.userStyle
+        this.userStyle,
+        feedback
       );
 
       if (!suggestedReply) {

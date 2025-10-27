@@ -21,6 +21,9 @@ export interface Suggestion {
   tweetAuthor: string;
   tweetUrl: string;
   suggestedReply: string;
+  originalReply?: string;
+  editedReply?: string;
+  rejectionReason?: string;
   status: 'pending' | 'approved' | 'rejected' | 'posted';
   createdAt: Date;
   updatedAt: Date;

@@ -3,8 +3,13 @@ import { UserStyle } from '../utils/types.js';
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
 
+export interface FeedbackData {
+  edits: Array<{original: string, edited: string}>;
+  rejections: Array<{reply: string, reason: string}>;
+}
+
 export interface LLMClient {
-  generateReply(tweetContent: string, tweetAuthor: string, userStyle: UserStyle): Promise<string | null>;
+  generateReply(tweetContent: string, tweetAuthor: string, userStyle: UserStyle, feedback?: FeedbackData): Promise<string | null>;
 }
 
 export class OpenAIClient implements LLMClient {
@@ -14,16 +19,16 @@ export class OpenAIClient implements LLMClient {
     this.client = new OpenAI({ apiKey });
   }
 
-  async generateReply(tweetContent: string, tweetAuthor: string, userStyle: UserStyle): Promise<string | null> {
+  async generateReply(tweetContent: string, tweetAuthor: string, userStyle: UserStyle, feedback?: FeedbackData): Promise<string | null> {
     try {
       logger.info('Generating reply via OpenAI');
 
-      const prompt = this.createPrompt(tweetContent, tweetAuthor, userStyle);
+      const prompt = this.createPrompt(tweetContent, tweetAuthor, userStyle, feedback);
 
       const response = await this.client.chat.completions.create({
         model: 'gpt-4o-mini',
         messages: [
-          { role: 'system', content: 'You are a witty Twitter user helping write engaging replies.' },
+          { role: 'system', content: 'You are a snarky gen z Twitter user. Write all lowercase, no emojis, no hashtags. Match their energy, keep it concise.' },
           { role: 'user', content: prompt }
         ],
         max_tokens: 150,
@@ -45,8 +50,8 @@ export class OpenAIClient implements LLMClient {
     }
   }
 
-  private createPrompt(tweetContent: string, tweetAuthor: string, userStyle: UserStyle): string {
-    let prompt = `Write a witty reply to this tweet from @${tweetAuthor}:\n\n`;
+  private createPrompt(tweetContent: string, tweetAuthor: string, userStyle: UserStyle, feedback?: FeedbackData): string {
+    let prompt = `Write a reply to this tweet from @${tweetAuthor}:\n\n`;
     prompt += `"${tweetContent}"\n\n`;
 
     if (userStyle.sampleTweets.length > 0) {
@@ -57,12 +62,31 @@ export class OpenAIClient implements LLMClient {
       prompt += `\n`;
     }
 
-    prompt += `Requirements:\n`;
+    prompt += `Tone requirements:\n`;
+    prompt += `- Match their energy - respond with the same tone and intensity as the original tweet\n`;
+    prompt += `- Snarky, gen z core vibes\n`;
+    prompt += `- All lowercase (no capital letters)\n`;
+    prompt += `- Less is more - be concise\n`;
+    prompt += `- NO emojis\n`;
+    prompt += `- NO hashtags\n`;
     prompt += `- Keep it around ${userStyle.avgLength} characters\n`;
-    prompt += `- Be engaging and authentic\n`;
+    prompt += `- Be authentic and engaging\n`;
 
-    if (userStyle.emojiUsage) {
-      prompt += `- Use emojis if appropriate\n`;
+    // Add feedback data if available
+    if (feedback) {
+      if (feedback.edits && feedback.edits.length > 0) {
+        prompt += `\nPrevious edits I made (learn from these):\n`;
+        feedback.edits.slice(-5).forEach((edit, i) => {
+          prompt += `${i + 1}. Original: "${edit.original}" → Edited to: "${edit.edited}"\n`;
+        });
+      }
+
+      if (feedback.rejections && feedback.rejections.length > 0) {
+        prompt += `\nReplies I rejected (avoid these patterns):\n`;
+        feedback.rejections.slice(-5).forEach((rejection, i) => {
+          prompt += `${i + 1}. "${rejection.reply}" - Reason: ${rejection.reason}\n`;
+        });
+      }
     }
 
     prompt += `\nProvide ONLY the reply text, without explanation or quotes. Max 280 characters.`;
@@ -86,11 +110,11 @@ export class ClaudeClient implements LLMClient {
     this.client = new Anthropic({ apiKey });
   }
 
-  async generateReply(tweetContent: string, tweetAuthor: string, userStyle: UserStyle): Promise<string | null> {
+  async generateReply(tweetContent: string, tweetAuthor: string, userStyle: UserStyle, feedback?: FeedbackData): Promise<string | null> {
     try {
       logger.info('Generating reply via Claude');
 
-      const prompt = this.createPrompt(tweetContent, tweetAuthor, userStyle);
+      const prompt = this.createPrompt(tweetContent, tweetAuthor, userStyle, feedback);
 
       const response = await this.client.messages.create({
         model: 'claude-3-5-haiku-20241022',
@@ -116,8 +140,8 @@ export class ClaudeClient implements LLMClient {
     }
   }
 
-  private createPrompt(tweetContent: string, tweetAuthor: string, userStyle: UserStyle): string {
-    let prompt = `Write a witty reply to this tweet from @${tweetAuthor}:\n\n`;
+  private createPrompt(tweetContent: string, tweetAuthor: string, userStyle: UserStyle, feedback?: FeedbackData): string {
+    let prompt = `Write a reply to this tweet from @${tweetAuthor}:\n\n`;
     prompt += `"${tweetContent}"\n\n`;
 
     if (userStyle.sampleTweets.length > 0) {
@@ -128,12 +152,31 @@ export class ClaudeClient implements LLMClient {
       prompt += `\n`;
     }
 
-    prompt += `Requirements:\n`;
+    prompt += `Tone requirements:\n`;
+    prompt += `- Match their energy - respond with the same tone and intensity as the original tweet\n`;
+    prompt += `- Snarky, gen z core vibes\n`;
+    prompt += `- All lowercase (no capital letters)\n`;
+    prompt += `- Less is more - be concise\n`;
+    prompt += `- NO emojis\n`;
+    prompt += `- NO hashtags\n`;
     prompt += `- Keep it around ${userStyle.avgLength} characters\n`;
-    prompt += `- Be engaging and authentic\n`;
+    prompt += `- Be authentic and engaging\n`;
 
-    if (userStyle.emojiUsage) {
-      prompt += `- Use emojis if appropriate\n`;
+    // Add feedback data if available
+    if (feedback) {
+      if (feedback.edits && feedback.edits.length > 0) {
+        prompt += `\nPrevious edits I made (learn from these):\n`;
+        feedback.edits.slice(-5).forEach((edit, i) => {
+          prompt += `${i + 1}. Original: "${edit.original}" → Edited to: "${edit.edited}"\n`;
+        });
+      }
+
+      if (feedback.rejections && feedback.rejections.length > 0) {
+        prompt += `\nReplies I rejected (avoid these patterns):\n`;
+        feedback.rejections.slice(-5).forEach((rejection, i) => {
+          prompt += `${i + 1}. "${rejection.reply}" - Reason: ${rejection.reason}\n`;
+        });
+      }
     }
 
     prompt += `\nProvide ONLY the reply text, without explanation or quotes. Max 280 characters.`;
