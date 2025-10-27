@@ -1,12 +1,14 @@
 # X Post Suggester
 
-An AI-powered tool that monitors your X (Twitter) feed, analyzes your writing style, and suggests witty replies using Grok.
+An AI-powered tool that monitors your X (Twitter) feed, analyzes your writing style, and suggests witty replies using your choice of AI provider (OpenAI, Claude, or Grok).
 
 ## Features
 
 - 🤖 **Automated Feed Monitoring**: Continuously watches your Following and For You feeds
 - 🎨 **Style Analysis**: Learns your writing style from your existing tweets
-- 💡 **AI-Powered Suggestions**: Uses Grok to generate replies that match your style
+- 💡 **Multiple AI Providers**: Choose between OpenAI (recommended), Claude, or Grok
+- 🌐 **Web UI**: Modern web interface for managing suggestions
+- 🔌 **REST API**: HTTP API for integrations and custom workflows
 - 📥 **Suggestion Queue**: Maintains an inbox of suggested replies
 - ✅ **Interactive CLI**: Review, edit, approve, or reject suggestions
 - 📮 **One-Click Posting**: Post approved suggestions directly to X
@@ -19,21 +21,28 @@ An AI-powered tool that monitors your X (Twitter) feed, analyzes your writing st
 │  Background Service │  (Monitors feeds, generates suggestions)
 └──────────┬──────────┘
            │
-           ├─► Feed Scraper ──► Style Analyzer ──► Grok Client ──► Suggestion Queue
+           ├─► Feed Scraper ──► Style Analyzer ──► LLM Client ──► Suggestion Queue
+           │                                          (OpenAI/Claude/Grok)
            │
            └─► SQLite Database (Stores suggestions)
                      ▲
                      │
-           ┌─────────┴─────────┐
-           │   Interactive CLI  │  (Review, edit, post)
-           └───────────────────┘
+           ┌─────────┴─────────┬──────────────┬──────────────┐
+           │   Interactive CLI  │   Web UI     │  REST API    │
+           │   (Review, post)   │  (Browser)   │ (HTTP/JSON)  │
+           └───────────────────┴──────────────┴──────────────┘
 ```
 
 ## Prerequisites
 
 - Node.js 18+
 - X (Twitter) account with credentials
-- Access to Grok on X (Premium subscription may be required)
+- **One of the following AI providers:**
+  - OpenAI API key (recommended - ~$0.45/month for 100 suggestions/day)
+  - Anthropic API key (Claude - ~$0.75/month for 100 suggestions/day)
+  - X Premium+ for Grok access (via X UI - $16/month, slower with rate limits)
+
+See [LLM_SETUP.md](LLM_SETUP.md) for detailed provider comparison and setup instructions.
 
 ## Installation
 
@@ -60,12 +69,24 @@ cp .env.example .env
 
 Edit `.env` with your credentials:
 ```env
+# X (Twitter) Credentials
 X_USERNAME=your_username
 X_PASSWORD=your_password
+
+# LLM Provider (choose one: openai, claude, or grok)
+LLM_PROVIDER=openai
+
+# API Keys (only need the one for your chosen provider)
+OPENAI_API_KEY=sk-proj-xxxxxxxxxxxx    # Get from https://platform.openai.com/api-keys
+ANTHROPIC_API_KEY=                      # Get from https://console.anthropic.com/
+
+# Configuration
 CHECK_INTERVAL_MS=300000
 MAX_SUGGESTIONS=20
 BROWSER_HEADLESS=false
 ```
+
+See [LLM_SETUP.md](LLM_SETUP.md) for detailed setup instructions for each provider.
 
 ## Usage
 
@@ -81,10 +102,32 @@ This will:
 1. Log in to X using your credentials
 2. Analyze your tweet style
 3. Monitor Following and For You feeds every 5 minutes (configurable)
-4. Generate suggestions using Grok
+4. Generate suggestions using your chosen LLM provider (OpenAI/Claude/Grok)
 5. Store suggestions in the database
 
-### Using the CLI
+### Three Ways to Manage Suggestions
+
+#### Option 1: Web UI (Recommended)
+
+Start the web interface and API server:
+
+```bash
+# Terminal 1: Background service
+npm run service
+
+# Terminal 2: API server
+npm run api
+
+# Terminal 3: Web UI
+npm run web
+```
+
+Open http://localhost:5173 in your browser to:
+- View suggestions in a modern interface
+- Approve, edit, or reject suggestions
+- Post approved suggestions to X
+
+#### Option 2: Interactive CLI
 
 In a separate terminal, start the interactive CLI:
 
@@ -99,24 +142,33 @@ The CLI allows you to:
 - ❌ Reject suggestions you don't want
 - 📮 Post approved suggestions to X
 
-### Development Mode
+#### Option 3: REST API
 
-Run with TypeScript directly (no build step):
-
-```bash
-npm run dev cli       # Start CLI
-npm run dev service   # Start background service
-```
-
-### Production Build
-
-Build and run compiled JavaScript:
+Start the API server:
 
 ```bash
-npm run build
-npm start cli
-npm start service
+npm run api
 ```
+
+The API runs on http://localhost:3000 with endpoints:
+- `GET /api/suggestions` - List all suggestions
+- `GET /api/suggestions/:id` - Get a specific suggestion
+- `PUT /api/suggestions/:id` - Update suggestion status
+- `POST /api/suggestions/:id/post` - Post a suggestion to X
+- `GET /api/stats` - Get statistics
+
+### All Available Commands
+
+| Command | Description |
+|---------|-------------|
+| `npm run service` | Start background monitoring service |
+| `npm run cli` | Start interactive CLI |
+| `npm run api` | Start REST API server (port 3000) |
+| `npm run web` | Start web UI dev server (port 5173) |
+| `npm run web:build` | Build web UI for production |
+| `npm run build` | Compile TypeScript to JavaScript |
+| `npm start` | Run compiled JavaScript |
+| `npm run dev` | Run TypeScript directly with tsx |
 
 ## Configuration
 
@@ -126,12 +178,27 @@ All configuration is done via environment variables in `.env`:
 |----------|-------------|---------|
 | `X_USERNAME` | Your X username or email | Required |
 | `X_PASSWORD` | Your X password | Required |
+| `LLM_PROVIDER` | AI provider: `openai`, `claude`, or `grok` | Required |
+| `OPENAI_API_KEY` | OpenAI API key (if using openai) | - |
+| `ANTHROPIC_API_KEY` | Anthropic API key (if using claude) | - |
 | `CHECK_INTERVAL_MS` | How often to check feeds (ms) | 300000 (5 min) |
 | `MAX_SUGGESTIONS` | Maximum pending suggestions | 20 |
 | `DATABASE_PATH` | Path to SQLite database | ./data/suggestions.db |
 | `BROWSER_HEADLESS` | Run browser in headless mode | false |
 | `LOG_LEVEL` | Logging level (debug, info, warn, error) | info |
 | `LOG_FILE` | Path to log file | ./logs/app.log |
+
+### Choosing an LLM Provider
+
+| Provider | Cost | Speed | Quality | Rate Limits | Setup |
+|----------|------|-------|---------|-------------|-------|
+| **OpenAI** | 💰 Cheapest | ⚡ Fastest | ⭐⭐⭐⭐ | ✅ 10K/day | API key only |
+| **Claude** | 💰💰 Moderate | ⚡ Fast | ⭐⭐⭐⭐⭐ | ✅ High | API key only |
+| **Grok** | 💰💰💰 Subscription | 🐌 Slow | ⭐⭐⭐ | ❌ 10/12hr | X Premium+ |
+
+**Recommendation:** Use **OpenAI** (gpt-4o-mini) for the best balance of cost, speed, and quality.
+
+See [LLM_SETUP.md](LLM_SETUP.md) for detailed comparison and setup instructions.
 
 ## Project Structure
 
@@ -142,7 +209,8 @@ src/
 ├── browser/
 │   ├── session.ts             # Browser session management
 │   ├── login.ts               # X login automation
-│   └── grok.ts                # Grok integration via X UI
+│   ├── grok.ts                # Grok integration via X UI
+│   └── llm-client.ts          # Multi-provider LLM client (OpenAI/Claude/Grok)
 ├── scraper/
 │   └── feed-scraper.ts        # Feed monitoring and tweet extraction
 ├── analyzer/
@@ -159,6 +227,8 @@ src/
 ├── cli/
 │   ├── commands.ts            # CLI command handlers
 │   └── ui.ts                  # CLI user interface
+├── server/
+│   └── api.ts                 # Express REST API server
 ├── service/
 │   └── background-service.ts  # Background monitoring service
 ├── utils/
@@ -166,7 +236,9 @@ src/
 │   ├── config.ts              # Configuration loader
 │   ├── logger.ts              # Winston logger setup
 │   └── helpers.ts             # Utility functions
-└── index.ts                   # Main entry point
+├── index.ts                   # Main entry point
+└── web/                       # React web UI (Vite)
+    └── ...                    # Frontend components
 ```
 
 ## How It Works
@@ -180,7 +252,7 @@ When you first run the service, it scrapes your recent tweets and analyzes:
 - Hashtag usage patterns
 - Tone and style characteristics
 
-This creates a profile that Grok uses to match your writing style.
+This creates a profile that your chosen LLM provider uses to match your writing style.
 
 ### 2. Feed Monitoring
 
@@ -188,12 +260,12 @@ The background service:
 1. Scrapes tweets from your Following and For You feeds
 2. Filters tweets based on engagement (avoids viral tweets)
 3. Identifies good opportunities for replies
-4. Sends tweet content + your style profile to Grok
+4. Sends tweet content + your style profile to your chosen LLM provider
 5. Stores generated suggestions in the database
 
 ### 3. Review & Approval
 
-Using the CLI, you can:
+Using the Web UI, CLI, or API, you can:
 - View all pending suggestions
 - See the original tweet and suggested reply side-by-side
 - Approve, edit, reject, or delete suggestions
@@ -217,12 +289,23 @@ If X asks for additional verification:
 - Complete the verification in the browser window
 - The tool will continue automatically
 
-### Grok Not Available
+### LLM Provider Issues
 
-If Grok is unavailable:
-- Ensure you have X Premium (Grok access may require premium)
-- Check the logs for specific error messages
+**OpenAI errors:**
+- Verify your `OPENAI_API_KEY` is correct
+- Check you have credits at https://platform.openai.com/usage
+- Ensure `LLM_PROVIDER=openai` is set in `.env`
+
+**Claude errors:**
+- Verify your `ANTHROPIC_API_KEY` is correct
+- Check you have credits at https://console.anthropic.com/
+- Ensure `LLM_PROVIDER=claude` is set in `.env`
+
+**Grok not available:**
+- Ensure you have X Premium+ subscription
+- Verify you can access Grok at x.com/i/grok
 - Try running with `BROWSER_HEADLESS=false` to see what's happening
+- Ensure `LLM_PROVIDER=grok` is set in `.env`
 
 ### Rate Limiting
 
@@ -246,7 +329,8 @@ If the browser session expires:
 
 ## Limitations
 
-- Requires Grok access on X (may need premium subscription)
+- **Grok option only**: Requires X Premium+ subscription and is slower with rate limits
+- **OpenAI/Claude options**: Require API keys and credits, but are faster and more reliable
 - X's UI can change, breaking selectors (will need updates)
 - Rate limiting on X may affect scraping frequency
 - Grok response parsing may need adjustment based on UI changes
