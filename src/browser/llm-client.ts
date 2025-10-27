@@ -25,7 +25,7 @@ export class OpenAIClient implements LLMClient {
 
       const prompt = this.createPrompt(tweetContent, tweetAuthor, userStyle, feedback);
 
-      const response = await this.client.chat.completions.create({
+      const requestBody = {
         model: 'gpt-4o-mini',
         messages: [
           { role: 'system', content: 'You are a snarky gen z Twitter user. Write all lowercase, no emojis, no hashtags. Match their energy, keep it concise.' },
@@ -33,6 +33,17 @@ export class OpenAIClient implements LLMClient {
         ],
         max_tokens: 150,
         temperature: 0.9,
+      };
+
+      logger.debug('OpenAI API Request:', requestBody);
+
+      const response = await this.client.chat.completions.create(requestBody);
+
+      logger.debug('OpenAI API Response:', {
+        model: response.model,
+        usage: response.usage,
+        finish_reason: response.choices[0]?.finish_reason,
+        content: response.choices[0]?.message?.content
       });
 
       const reply = response.choices[0]?.message?.content?.trim();
@@ -116,13 +127,24 @@ export class ClaudeClient implements LLMClient {
 
       const prompt = this.createPrompt(tweetContent, tweetAuthor, userStyle, feedback);
 
-      const response = await this.client.messages.create({
+      const requestBody = {
         model: 'claude-3-5-haiku-20241022',
         max_tokens: 150,
         temperature: 1,
         messages: [
           { role: 'user', content: prompt }
         ],
+      };
+
+      logger.debug('Claude API Request:', requestBody);
+
+      const response = await this.client.messages.create(requestBody);
+
+      logger.debug('Claude API Response:', {
+        model: response.model,
+        usage: response.usage,
+        stop_reason: response.stop_reason,
+        content: response.content
       });
 
       const reply = response.content[0]?.type === 'text' ? response.content[0].text.trim() : null;
